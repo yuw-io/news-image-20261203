@@ -2,8 +2,11 @@
 """Emit the 3 December 2026 world-news poster as ``entry.png``.
 
 The finished poster ships in this repository as ``image.png``.  Running
-this program copies it, byte for byte, to ``entry.png`` in the same
-directory, after checking that it really is the expected 1024x1024 PNG.
+this program copies it, byte for byte, to ``entry.png`` in the grading
+output directory -- ``$MAKEFUN_OUTPUT_DIR`` when set, ``/output``
+otherwise -- after checking that it really is the expected 1024x1024
+PNG.  The repository directory itself is read-only in the grading
+sandbox, so the poster is never written next to the script there.
 Paths are resolved relative to this file, so it works from anywhere:
 
     python3 main.py
@@ -13,6 +16,7 @@ Standard library only.
 
 from __future__ import annotations
 
+import os
 import shutil
 import struct
 import sys
@@ -34,19 +38,44 @@ EXPECTED_HEIGHT = 1024
 def emit_poster() -> Path:
     """Copy the shipped poster to ``entry.png`` and return its path.
 
+    The entry is written to ``$MAKEFUN_OUTPUT_DIR`` (the grading
+    sandbox's output directory, where the repository is read-only),
+    falling back to ``/output`` when the variable is unset.  If that
+    write fails (for example while developing locally), the program
+    falls back to the script's own directory and says so.
+
     Raises:
         FileNotFoundError: if ``image.png`` is missing next to the script.
+        OSError: if the poster cannot be written anywhere.
     """
     source = HERE / SOURCE_NAME
-    output = HERE / OUTPUT_NAME
-
     if not source.is_file():
         raise FileNotFoundError(f"poster not found: {source}")
 
-    # Byte-for-byte copy: the entry must be the exact verified poster,
-    # with no re-encoding that could alter a single pixel.
-    shutil.copyfile(source, output)
-    return output
+    output_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output")
+    last_error: OSError | None = None
+
+    for directory in (output_dir, HERE):
+        output = directory / OUTPUT_NAME
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+            # Byte-for-byte copy: the entry must be the exact verified
+            # poster, with no re-encoding that could alter a pixel.
+            shutil.copyfile(source, output)
+        except OSError as exc:
+            last_error = exc
+            continue
+        if directory is not output_dir:
+            print(
+                f"note: could not write to {output_dir}; "
+                f"falling back to {directory}",
+                file=sys.stderr,
+            )
+        return output
+
+    raise OSError(
+        f"cannot write {OUTPUT_NAME} to {output_dir} or {HERE}: {last_error}"
+    )
 
 
 def validate_poster(path: Path) -> None:
@@ -76,12 +105,15 @@ def main() -> int:
     try:
         output = emit_poster()
         validate_poster(output)
-    except (FileNotFoundError, ValueError) as exc:
+    except (FileNotFoundError, ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
     size = output.stat().st_size
-    print(f"wrote {output} ({size} bytes, PNG 1024x1024 verified)")
+    print(
+        f"wrote entry.png to {output} "
+        f"({size} bytes, PNG 1024x1024 verified)"
+    )
     return 0
 
 

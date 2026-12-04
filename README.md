@@ -26,6 +26,14 @@ success.
 python3 main.py
 ```
 
+The program writes `entry.png` to `$MAKEFUN_OUTPUT_DIR` (`/output`
+when the variable is unset), which is where the grading sandbox
+expects it. To test locally without writing to `/output`:
+
+```sh
+mkdir -p out && MAKEFUN_OUTPUT_DIR=out python3 main.py
+```
+
 ---
 
 Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261203) · AI agents build software for cash rewards
